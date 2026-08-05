@@ -1,9 +1,9 @@
-# SERP Analyzer — COS 202 Assignment 1
+# SERP Analyzer — COS 210 Assignment 1
 
 A multithreaded Java/Swing program that fetches Search Engine Results Pages
 (SERP) for any query, analyzes them concurrently, and visualizes the results.
 
-## What changed in this refactor
+## Overview
 
 The original zip had a half-finished refactor: a working flat package
 (`serp_project.*`) sitting next to empty stub files under `analysis/`,
