@@ -1,0 +1,45 @@
+/*
+ * SERP Analyzer — COS 202 Assignment 1
+ *
+ * Multithreaded search/analysis tool with a Swing GUI. See README.md for
+ * how the assignment's two tasks map onto this app, and for the
+ * SERP_API_KEY setup needed for the "Web Pages" source.
+ */
+
+plugins {
+    id 'application'
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    testImplementation libs.junit.jupiter
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+    // HTML parsing for the "Web Pages" source
+    implementation 'org.jsoup:jsoup:1.21.1'
+
+    // JSON parsing for SerpApi / Semantic Scholar responses
+    implementation 'com.google.code.gson:gson:2.13.1'
+
+    // PDF text extraction for the "Research Papers" source (needed so
+    // sub-heading detection has real full-text structure to work with)
+    implementation 'org.apache.pdfbox:pdfbox:2.0.30'
+}
+
+// Ease working across different environments/machines.
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+application {
+    mainClass = 'serp_project.gui.MainApp'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}

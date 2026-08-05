@@ -1,0 +1,12 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "java",
+            "name": "Run SERP App",
+            "request": "launch",
+            "mainClass": "com.serp_project.gui.MainApp",
+            "envFile": "${workspaceFolder}/.env"
+        }
+    ]
+}
