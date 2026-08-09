@@ -5,189 +5,186 @@ A multithreaded Java/Swing program that fetches Search Engine Results Pages
 
 ## Overview
 
-The original zip had a half-finished refactor: a working flat package
-(`serp_project.*`) sitting next to empty stub files under `analysis/`,
-`fetch/`, `model/`. That mix was the main source of compile errors. This
-version is a single, consistent package structure with everything actually
-implemented:
+The assignment brief asks for one pipeline reused for two parts:
+1. **Distinctive features of crime-reporting papers** (at least 10), categorized by number of systems having each feature.
+2. **Distinct sub-headings of deep-learning journal papers**, with heading vocabulary normalization and an "other" bucket.
 
-| Problem in the original code | Fix |
-|---|---|
-| `Main.java` assigned `List<String>` (URLs) to `List<SourceResult>` — didn't compile | `SearchProvider.fetchSources()` now returns ready-to-use `SourceResult`s directly |
-| `ResearchPaperProvider.search()` always returned an empty list | Real implementation via the free Semantic Scholar API + PDFBox full-text extraction |
-| Duplicate classes: real ones in the root package, empty stubs in `model/`/`fetch/`/`analysis/` | Migrated everything into one clean package layout, duplicates removed |
-| Dead JavaFX files (`MainController.java`, `MainView.fxml`) that the app never used (entry point is Swing's `MainApp`) | Removed |
-| No feature/heading extraction, no "categorise by number of systems", no visualization — the actual assignment requirements | Implemented: `KeywordFeatureExtractor`, `HeadingFeatureExtractor`, `FeatureAggregator`, `FeatureChartPanel` |
-| SerpApi key hardcoded in source | Read from the `SERP_API_KEY` environment variable instead |
+Both parts run through the same concurrency scaffolding; only the extractor and dataset differ.
 
 ## Project structure
 
 ```
 app/src/main/java/serp_project/
-├── Main.java                    Optional CLI smoke test (not the GUI entry point)
+├── Main.java                         Optional CLI smoke test (not the GUI entry point)
 ├── model/
-│   ├── SourceResult.java        A fetched page/paper/file + its computed score/features
-│   └── FeatureResult.java       A feature/heading + how many sources ("systems") had it
-├── fetch/                       Callable<SourceResult> tasks — one per source, run in a pool
-│   ├── WebFetcherTask.java      Jsoup — strips a web page down to text
-│   ├── PaperFetcherTask.java    PDFBox — extracts full text from an open-access PDF
-│   └── FileReaderTask.java      Reads a local .txt file (offline demo mode)
-├── search/                      SearchProvider implementations ("where sources come from")
-│   ├── SearchProvider.java      Interface: query -> List<SourceResult>
-│   ├── SerpApiClient.java       HTTP client for SerpApi (needs SERP_API_KEY)
-│   ├── SemanticScholarClient.java  HTTP client for Semantic Scholar (free, no key)
-│   ├── WebSearchProvider.java   Web Pages source
-│   ├── ResearchPaperProvider.java  Research Papers source
-│   └── LocalFileSearchProvider.java  Local Files source (offline demo)
-├── analysis/                    FeatureExtractor implementations ("what to compute")
-│   ├── FeatureExtractor.java    Interface: SourceResult -> List<String>
-│   ├── KeywordFeatureExtractor.java  Distinctive features (n-gram phrase mining)
+│   ├── SourceResult.java             A fetched page/paper + its content + extracted features
+│   └── FeatureResult.java            A feature/heading + how many sources ("systems") had it
+├── fetch/
+│   ├── WebFetcherTask.java           Jsoup — strips a web page down to text
+│   └── PaperFetcherTask.java         PDFBox — extracts full text from an open-access PDF
+├── search/                           SearchProvider implementations
+│   ├── SearchProvider.java           Interface: query -> List<SourceResult>
+│   ├── SerpApiClient.java            HTTP client for SerpApi (needs SERP_API_KEY)
+│   ├── SemanticScholarClient.java    HTTP client for Semantic Scholar (free, no key)
+│   ├── OpenAlexClient.java           HTTP client for OpenAlex (free, no key)
+│   ├── WebSearchProvider.java        Web Pages source (Serper.dev + Jsoup)
+│   ├── ResearchPaperProvider.java    Research Papers source (OpenAlex + PDFBox)
+│   └── CombinedSearchProvider.java   Merges Web + Research Paper results
+├── analysis/                         FeatureExtractor implementations ("what to compute")
+│   ├── FeatureExtractor.java         Interface: SourceResult -> List<String>
+│   ├── KeywordFeatureExtractor.java  Distinctive features (frequency-driven n-gram mining)
 │   ├── HeadingFeatureExtractor.java  Sub-headings (structural line heuristics)
-│   ├── FeatureAggregator.java   Ranks features by number of distinct sources
-│   └── RelevanceScorer.java     Keyword relevance score, for "normal search" ranking
+│   ├── CrimePaperFeatureExtractor.java   12 binary features per the assignment spec
+│   ├── NormalizedHeadingExtractor.java   Heading vocabulary normalization + "other" bucket
+│   ├── FeatureAggregator.java        Ranks features by number of distinct sources (legacy)
+│   └── StopWords.java               Stop-word list for n-gram filtering
 ├── engine/
-│   ├── AnalysisEngine.java      The multithreaded pipeline: fetch -> extract (parallel) -> rank
-│   └── AnalysisResult.java      Holder for (sources, ranked features)
+│   ├── AnalysisEngine.java           The multithreaded pipeline — concurrency is here
+│   ├── AnalysisListener.java         Push-callback channel for live progress (task start/finish, timing)
+│   ├── AnalysisResult.java           Holder for (sources, ranked features, presence matrix)
+│   └── ExtractionResult.java         Per-task return: {itemId, featuresFound, threadName, elapsedMs}
+├── report/
+│   └── PresenceMatrixRenderer.java   Console matrix table + CSV export
 └── gui/
-    ├── MainApp.java             Entry point
-    ├── MainFrame.java           Query box, Source/Analysis selectors, results + chart panes
-    ├── SearchController.java    Wires the GUI to AnalysisEngine via SwingWorker
-    └── FeatureChartPanel.java   Dependency-free bar chart (the "visualization" requirement)
+    ├── MainApp.java                  Entry point (installs system L&F + app-wide font)
+    ├── MainFrame.java                Tabbed shell: one AnalysisPanel per assignment part
+    ├── AnalysisPanel.java           Load/Run flow, live concurrency table, results tabs (EDT-safe)
+    ├── LiveTaskTableModel.java       Live table model: rows flip Queued→Processing→Done
+    ├── StatusCellRenderer.java       Amber/green status shading for the live table
+    ├── MatrixTableModel.java         Presence-matrix table model (items × features)
+    ├── PresenceCellRenderer.java     Checkmark + shading renderer for the matrix
+    ├── UiTheme.java                  Shared fonts + status colours
+    ├── LiveTableCaptureDemo.java     Offline screenshot harness (./gradlew runCapture)
+    └── FeatureChartPanel.java        Dependency-free bar chart
 ```
 
-## How the two multithreading stages work
+### Tests
 
-1. **Fetch stage** (inside each `SearchProvider`): once you have a list of
-   URLs/papers/files, an `ExecutorService` fetches all of them concurrently
-   instead of one at a time.
-2. **Analysis stage** (`AnalysisEngine`): a second `ExecutorService` runs
-   the chosen `FeatureExtractor` on every fetched source concurrently, then
-   `FeatureAggregator` combines the per-source results and ranks them by
-   how many distinct sources ("systems") contain each feature.
+```
+app/src/test/java/serp_project/
+├── analysis/
+│   ├── KeywordFeatureExtractorTest.java
+│   ├── HeadingFeatureExtractorTest.java
+│   ├── CrimePaperFeatureExtractorTest.java
+│   ├── NormalizedHeadingExtractorTest.java
+│   └── FeatureAggregatorTest.java
+├── engine/
+│   └── AnalysisEngineConcurrencyTest.java   Proves multi-thread interleaving + completion-order collection
+└── report/
+    └── PresenceMatrixRendererTest.java
+```
 
-Both pools tolerate individual failures/timeouts — one slow or broken
-source is skipped and logged rather than aborting the whole run.
+All tests are pure logic with no network dependency — they will pass even with no internet access.
 
-## Why it's dynamic, not hardcoded
+## Concurrency architecture (the graded part)
 
-Two independent selectors in the GUI, both work with any query you type:
+The extraction pipeline in [AnalysisEngine.java](app/src/main/java/serp_project/engine/AnalysisEngine.java) is designed to hit every concurrency requirement from the specification:
 
-- **Source**: Web Pages / Research Papers / Local Files — this is the
-  "normal search vs research paper" toggle.
-- **Analysis**: Relevance Ranking / Distinctive Features / Sub-Headings —
-  what to compute from whatever sources come back.
+1. **Fixed thread pool** (`EXTRACTION_POOL_SIZE = 4`) — deliberately not one-thread-per-source (unbounded on a 30-source run) and not a single thread (which would be sequential). 4 is a defensible choice for a CPU-bound extraction workload on a typical quad-core machine.
 
-`KeywordFeatureExtractor` and `HeadingFeatureExtractor` react to whatever
-text they're given (frequency mining / structural line patterns) — there's
-no hardcoded "crime" or "deep learning" keyword list anywhere. To reproduce
-the two things the lecturer asked for specifically:
+2. **`ExecutorCompletionService`** — each source is submitted as a `Callable<ExtractionResult>`. Results are collected via `completionService.poll()` in **completion order**, not submission order: a fast source is folded into the results the moment it finishes instead of waiting behind a slow one earlier in the list.
 
-- **Requirement 1** — Source: *Research Papers*, Analysis: *Distinctive
-  Features*, Query: `crime reporting`
-- **Requirement 2** — Source: *Research Papers*, Analysis: *Sub-Headings*,
-  Query: `deep learning models`
+3. **Thread-safe shared aggregation** — as each result arrives, it is folded into two concurrent structures:
+   - `ConcurrentHashMap<String, AtomicInteger>` tally — the count of distinct sources ("systems") per feature.
+   - `ConcurrentHashMap<String, Set<String>>` matrix — which features each individual source contributed (the presence-matrix evidence).
+   
+   A plain `HashMap` would risk lost updates and corrupted internal state if aggregation were moved into the worker threads themselves — the `ConcurrentHashMap` design is safe regardless of when writes happen.
 
-The "Sources" spinner defaults to 10 (the assignment's minimum) and goes up
-to 30.
+4. **Visible concurrency** — each extraction task logs its processing thread name (e.g. `[pool-1-thread-2] extracted 3 feature(s) from ...`), so console output visibly interleaves across workers. The engine also runs the same dataset sequentially first, then concurrently, and prints both elapsed times:
+   ```
+   TIMING  sequential = X ms   concurrent = Y ms   (pool size 4, N sources)
+   ```
+
+5. **Graceful shutdown and failure handling** — `shutdown()` → `awaitTermination(60, SECONDS)` → `shutdownNow()` fallback. A single failing task is caught via `ExecutionException`, logged, and skipped — it does not abort the batch.
+
+The sequential comparator in `runSequential()` deliberately uses plain `HashMap` while `runConcurrent()` uses `ConcurrentHashMap` — a direct, explainable contrast for the write-up's "what would break with a plain HashMap" question.
+
+## Output — presence matrix + ranked summary
+
+Section 3 of the spec requires both:
+
+1. A **presence matrix** (rows = sources, columns = features, `X`/`·` per cell) — the evidence.
+2. A **ranked summary** (feature, count, sorted descending) — answers "in order of numbers of systems having the feature."
+
+Both are rendered by [PresenceMatrixRenderer.java](app/src/main/java/serp_project/report/PresenceMatrixRenderer.java). Example console output:
+
+```
+PRESENCE MATRIX  (rows = sources, columns = features F1..Fn)
+============================================================
+Source                  | F1   F2   F3   F4   F5   F6   ...
+------------------------------------------------------------
+Paper A                 | X    X    ·    X    ·    X    ...
+Paper B                 | X    ·    X    ·    X    ·    ...
+...
+
+Feature legend:
+  F1 = Has a DOI
+  F2 = Title contains a colon
+  ...
+
+RANKED SUMMARY  (feature — number of systems, descending)
+============================================================
+ 1. Has a DOI                                        12
+ 2. Title contains a colon                            9
+ 3. States a statistical methodology                  7
+...
+```
+
+A CSV file (`presence-matrix.csv`) with binary `1`/`0` cells is also produced — openable in Excel/Sheets for a conditional-formatting heatmap.
+
+## Four analysis modes
+
+| Analysis type | Extractor | Matches spec? |
+|---|---|---|
+| **Distinctive Features** | `KeywordFeatureExtractor` — frequency n-gram mining | General-purpose |
+| **Sub-Headings** | `HeadingFeatureExtractor` — structural line detection | General-purpose |
+| **Crime-Paper Features (spec)** | `CrimePaperFeatureExtractor` — 12 binary structural checks | Part 1 exactly |
+| **Normalized Headings (spec)** | `NormalizedHeadingExtractor` — vocabulary normalization + other bucket | Part 2 exactly |
+
+The spec extractors are the recommended choices for the two assignment requirements:
+
+- **Requirement 1** — Source: *Research Papers*, Analysis: *Crime-Paper Features (spec)*, Query: `crime reporting`
+- **Requirement 2** — Source: *Research Papers*, Analysis: *Normalized Headings (spec)*, Query: `deep learning models`
+
+## Data sources
+
+- **Research Papers** uses the free [OpenAlex](https://openalex.org/) API for search (no key needed), then `PDFBox` for full-text extraction when open-access PDFs are available. Falls back to title + abstract when no PDF is reachable.
+- **Web Pages** uses [SerpApi](https://serpapi.com/) (requires `SERP_API_KEY` environment variable).
+- The "Sources" spinner defaults to 10 (the assignment's minimum) and goes up to 30.
 
 ## Configuration
 
-### SerpApi key (needed for the "Web Pages" source)
-
-The key is read from an environment variable, not hardcoded:
+### SerpApi key (needed for the "Web Pages" source only)
 
 ```bash
-# macOS/Linux
-export SERP_API_KEY="your-key-here"
-
-# Windows (PowerShell)
-$env:SERP_API_KEY = "your-key-here"
-
-# Windows (cmd)
-set SERP_API_KEY=your-key-here
+export SERP_API_KEY="your-key-here"     # macOS/Linux
+$env:SERP_API_KEY = "your-key-here"     # Windows PowerShell
+set SERP_API_KEY=your-key-here          # Windows cmd
 ```
 
-In VS Code, you can also add it to a `.vscode/launch.json` run configuration
-under `"env": { "SERP_API_KEY": "..." }` so it's set automatically when you
-press Run.
+Research Papers works without any API key.
 
-**"Research Papers" needs no key** — Semantic Scholar's search API is free
-and keyless. If you don't want to deal with SerpApi at all while developing,
-use the Research Papers or Local Files source.
-
-### Local Files (offline demo mode)
-
-Points at the bundled `sources/` folder by default and reads every `.txt`
-file in it concurrently. Useful for demoing the fetch → analyze → visualize
-pipeline without any internet access at all — handy if the demo machine's
-network is unreliable.
-
-## Running it
-
-### From a terminal
+## Running
 
 ```bash
-./gradlew run
+./gradlew run          # Launch the GUI
+./gradlew test         # Run all tests (network-free, 12 tests)
 ```
 
-### From VS Code
-
-Your setup — Gradle 9.4.0 + a separately-installed Java 21 alongside a
-default Java 26 — should work as-is, because `app/build.gradle` declares:
-
-```groovy
-java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
-    }
-}
-```
-
-`settings.gradle` already includes the `foojay-resolver-convention` plugin,
-so Gradle will locate (or, with internet access, auto-download) a Java 21
-toolchain regardless of what your default `JAVA_HOME` points at — you do
-**not** need to make Java 21 your system default.
-
-To make sure VS Code's Java extension sees both JDKs instead of only the
-default one, add this to your workspace `.vscode/settings.json` (adjust
-paths to wherever you installed each JDK):
-
-```json
-{
-  "java.configuration.runtimes": [
-    { "name": "JavaSE-21", "path": "/path/to/jdk-21", "default": true },
-    { "name": "JavaSE-26", "path": "/path/to/jdk-26" }
-  ]
-}
-```
-
-Then reload the window and run `Gradle: Refresh Gradle Project` from the
-command palette. If VS Code still shows red squiggles after that, run
-`./gradlew --stop` once to kill any stale Gradle daemon left over from a
-previous JDK, then reopen the project.
-
-### Running the tests
+The CLI smoke test prints the matrix + ranked summary + CSV:
 
 ```bash
-./gradlew test
+./gradlew run -PmainClass=serp_project.Main --args="crime reporting app"
 ```
 
-`RelevanceScorerTest`, `KeywordFeatureExtractorTest`,
-`HeadingFeatureExtractorTest`, and `FeatureAggregatorTest` are pure logic
-tests with no network dependency, so they'll run (and should pass) even
-with no internet access at all.
+## Build requirements
 
-## Known limitations (worth mentioning if asked in a viva)
+Gradle 9.4.0 + Java 21 (toolchain declared in `app/build.gradle` — Gradle handles locating the JDK automatically).
 
-- `KeywordFeatureExtractor` uses frequency-driven n-gram mining, not real
-  NLP (no POS tagging / noun-phrase chunking). It's a defensible heuristic
-  for a course assignment, but a production system would use something
-  like OpenNLP or spaCy for cleaner candidate phrases.
-- `HeadingFeatureExtractor` relies on line breaks surviving into the
-  extracted text, which is true for PDFBox output but not for Jsoup's
-  `.body().text()` on a web page (HTML collapses whitespace). Sub-heading
-  detection is consequently far more reliable on the Research Papers
-  source than on Web Pages — this is expected, and the GUI's empty-result
-  message says so.
-- SerpApi's free tier has a monthly search quota; Semantic Scholar's public
-  API has a shared rate limit if you search very rapidly.
+## Known limitations
+
+- `KeywordFeatureExtractor` uses frequency-driven n-gram mining, not real NLP (no POS tagging / noun-phrase chunking). Defensible for a course assignment; a production system would use OpenNLP or spaCy.
+- `HeadingFeatureExtractor` relies on line breaks surviving into the extracted text, which is true for PDFBox output but not for Jsoup's `.body().text()` on a web page. Sub-heading detection is far more reliable on Research Papers than Web Pages — the GUI's empty-result message warns about this.
+- `CrimePaperFeatureExtractor` regex heuristics are deliberately simple (e.g. "methodology" substring matching). They work well on full-text papers but may produce false positives on very short abstracts.
+- SerpApi's free tier has a monthly search quota; OpenAlex has a shared rate limit if searched very rapidly.
+- `runSequential()` runs on every `analyze()` call for the timing comparison. In a production GUI this should be gated behind a flag; for the course demo it provides the "visible concurrency" evidence.

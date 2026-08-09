@@ -3,8 +3,11 @@ package serp_project;
 import serp_project.analysis.KeywordFeatureExtractor;
 import serp_project.engine.AnalysisEngine;
 import serp_project.engine.AnalysisResult;
-import serp_project.model.FeatureResult;
+import serp_project.report.PresenceMatrixRenderer;
 import serp_project.search.WebSearchProvider;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 /**
  * Small command-line smoke test — lets you sanity-check the fetch/analysis
@@ -30,11 +33,14 @@ public class Main {
                 10
         );
 
-        System.out.println("Sources fetched: " + result.sources().size());
-        System.out.println("\nTop features:");
+        System.out.println("\nSources fetched: " + result.sources().size() + "\n");
 
-        for (FeatureResult feature : result.features()) {
-            System.out.println("  " + feature.getFeature() + " -> " + feature.getSystemCount() + " source(s)");
-        }
+        // Required Section 3 output: presence matrix + ranked-by-count summary.
+        System.out.println(PresenceMatrixRenderer.toConsole(result));
+
+        // Nice-to-have: CSV export openable in Excel for a quick heatmap.
+        Path csv = Path.of("presence-matrix.csv");
+        Files.writeString(csv, PresenceMatrixRenderer.toCsv(result));
+        System.out.println("\nCSV written to: " + csv.toAbsolutePath());
     }
 }

@@ -13,12 +13,9 @@ import java.util.Map;
 /**
  * Minimal, dependency-free horizontal bar chart. Satisfies the
  * "implementation should also include visualization of your results"
- * requirement for both tasks without pulling in a charting library:
- *
- * - Distinctive Features / Sub-Headings mode: bars show "number of systems
- *   having the feature" — the exact ranking the assignment asks for.
- * - Relevance Ranking (normal search) mode: bars show relevance score per
- *   source, so visualization isn't limited to the two assignment tasks.
+ * requirement for both tasks without pulling in a charting library: bars show
+ * the "number of systems having the feature" — the exact ranking the assignment
+ * asks for, for both distinctive features (Part 1) and sub-headings (Part 2).
  */
 public class FeatureChartPanel extends JPanel {
 

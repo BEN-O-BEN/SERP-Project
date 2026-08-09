@@ -40,6 +40,36 @@ application {
     mainClass = 'serp_project.gui.MainApp'
 }
 
+// Load a project-root .env file (if present) into the `run` task's environment
+// so `./gradlew run` picks up SERP_API_KEY without needing a shell export.
+tasks.named('run') {
+    def envFile = rootProject.file('.env')
+    if (envFile.exists()) {
+        envFile.readLines().each { line ->
+            line = line.trim()
+            if (!line.isEmpty() && !line.startsWith('#') && line.contains('=')) {
+                def idx = line.indexOf('=')
+                def name = line.substring(0, idx).trim()
+                def value = line.substring(idx + 1).trim()
+                environment name, value
+            }
+        }
+    }
+}
+
 tasks.named('test') {
     useJUnitPlatform()
+}
+
+// Offline screenshot harness: boots the real Swing panel, drives a concurrent
+// run with simulated work, and snapshots the live table mid-interleave to a PNG.
+// Network-free; no-ops on a headless box. See LiveTableCaptureDemo.
+tasks.register('runCapture', JavaExec) {
+    group = 'application'
+    description = 'Capture a PNG of the live concurrency table mid-run.'
+    mainClass = 'serp_project.gui.LiveTableCaptureDemo'
+    classpath = sourceSets.main.runtimeClasspath
+    if (project.hasProperty('out')) {
+        args project.getProperty('out')
+    }
 }

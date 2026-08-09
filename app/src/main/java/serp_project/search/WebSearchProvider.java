@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 /**
- * "Normal search": gets a page of URLs for the query from SerpApi, then
+ * "Normal search": gets a page of URLs for the query from Serper.dev, then
  * downloads all of them concurrently. A slow or unreachable page can no
  * longer stall the rest of the batch — each fetch has its own timeout and a
  * single failure is logged and skipped rather than aborting the whole run.
@@ -26,7 +26,7 @@ public class WebSearchProvider implements SearchProvider {
     @Override
     public List<SourceResult> fetchSources(String query, int limit) throws Exception {
 
-        List<String> urls = SerpApiClient.searchUrls(query, limit);
+        List<String> urls = SerperClient.searchUrls(query, limit);
 
         if (urls.isEmpty()) {
             return List.of();

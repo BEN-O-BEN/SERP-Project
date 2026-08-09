@@ -5,7 +5,7 @@
             "type": "java",
             "name": "Run SERP App",
             "request": "launch",
-            "mainClass": "com.serp_project.gui.MainApp",
+            "mainClass": "serp_project.gui.MainApp",
             "envFile": "${workspaceFolder}/.env"
         }
     ]
