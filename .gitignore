@@ -13,3 +13,8 @@ out/
 local.properties
 .env
 .claude
+
+# JVM crash / replay dumps
+hs_err_pid*.log
+replay_pid*.log
+*.log

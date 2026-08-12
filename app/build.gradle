@@ -8,6 +8,7 @@
 
 plugins {
     id 'application'
+    id 'com.gradleup.shadow' version '9.0.2'
 }
 
 repositories {
@@ -17,6 +18,10 @@ repositories {
 dependencies {
     testImplementation libs.junit.jupiter
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+    // Modern flat Swing look-and-feel (light theme + blue accent). Pure UI layer —
+    // no bearing on the concurrency engine, extractors, or data loading.
+    implementation 'com.formdev:flatlaf:3.7.2'
 
     // HTML parsing for the "Web Pages" source
     implementation 'org.jsoup:jsoup:1.21.1'
@@ -71,5 +76,99 @@ tasks.register('runCapture', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     if (project.hasProperty('out')) {
         args project.getProperty('out')
+    }
+}
+
+// Shadow plugin: produce a single runnable fat JAR for distribution
+shadowJar {
+    // fixed filename so users know what to run
+    archiveFileName.set('serp-analyzer.jar')
+    manifest {
+        attributes 'Main-Class': 'serp_project.gui.MainApp'
+    }
+}
+
+// Ensure the fat JAR is built with the normal build lifecycle
+tasks.named('build') {
+    dependsOn shadowJar
+}
+
+// -----------------------------------------------------------------------------
+// jpackage: native Windows .exe installer that bundles its own Java runtime, so
+// end users do NOT need a separate JDK/JRE installed. Reuses the Shadow fat JAR
+// (build/libs/serp-analyzer.jar) as the single application artifact — the
+// Shadow tasks above are left completely intact and still work on their own.
+//
+//   ./gradlew jpackage   ->  app/build/installer/SERP Analyzer-1.0.0.exe
+//
+// Requirements (Windows only):
+//   * WiX Toolset v3 on PATH (candle.exe/light.exe) — jpackage --type exe needs it.
+//     Install from https://wixtoolset.org/  (or: winget install WiXToolset.WiX)
+//   * The JDK 21 toolchain declared above (jpackage ships inside the JDK).
+// On non-Windows hosts the task is skipped with a message rather than failing.
+// -----------------------------------------------------------------------------
+def isWindowsHost = System.getProperty('os.name').toLowerCase().startsWith('windows')
+
+tasks.register('jpackage', Exec) {
+    group = 'distribution'
+    description = 'Build a self-contained Windows .exe installer (bundled JRE) via jpackage. Requires WiX Toolset.'
+    dependsOn 'shadowJar'
+    onlyIf {
+        if (!isWindowsHost) {
+            logger.lifecycle('[jpackage] skipped — Windows-only task (needs jpackage --type exe + WiX Toolset).')
+        }
+        isWindowsHost
+    }
+
+    def launcher = javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+    def fatJar = layout.buildDirectory.file('libs/serp-analyzer.jar')
+    def stageDir = layout.buildDirectory.dir('jpackage-input')
+    def outDir = layout.buildDirectory.dir('installer')
+
+    doFirst {
+        // Stage ONLY the fat jar into a clean input dir, so jpackage bundles
+        // exactly one application jar (not the thin jar or dist archives that
+        // a full `build` also drops into build/libs).
+        def stage = stageDir.get().asFile
+        stage.mkdirs()
+        stage.listFiles()?.each { it.delete() }
+        java.nio.file.Files.copy(
+                fatJar.get().asFile.toPath(),
+                new File(stage, 'serp-analyzer.jar').toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        outDir.get().asFile.mkdirs()
+
+        def jpackageBin = launcher.get().metadata.installationPath
+                .file('bin/jpackage.exe').asFile.absolutePath
+
+        commandLine(
+                jpackageBin,
+                '--type', 'exe',
+                '--name', 'SERP Analyzer',
+                '--app-version', '1.0.0',
+                '--vendor', 'COS 202',
+                '--description', 'Concurrent SERP feature analyzer (COS 202 Assignment 1)',
+                '--input', stage.absolutePath,
+                '--main-jar', 'serp-analyzer.jar',
+                '--main-class', 'serp_project.gui.MainApp',
+                '--dest', outDir.get().asFile.absolutePath,
+                // Bundle a runtime with everything the app actually touches: Swing
+                // (java.desktop), TLS EC cipher suites for the HTTPS API calls
+                // (jdk.crypto.ec), logging bridges (java.logging) and sun.misc.Unsafe
+                // (jdk.unsupported). A minimized default runtime can drop these and
+                // fail at runtime, so the set is listed explicitly.
+                '--add-modules',
+                'java.base,java.desktop,java.logging,java.naming,java.net.http,'
+                        + 'java.sql,java.xml,jdk.crypto.ec,jdk.crypto.cryptoki,jdk.unsupported',
+                // Windows integration: Start Menu entry + desktop shortcut, let the
+                // user pick the install dir, and install per-user (no admin prompt).
+                '--win-menu',
+                '--win-menu-group', 'SERP Analyzer',
+                '--win-shortcut',
+                '--win-dir-chooser',
+                '--win-per-user-install'
+        )
     }
 }

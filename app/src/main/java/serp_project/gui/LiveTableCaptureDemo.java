@@ -5,12 +5,9 @@ import serp_project.model.SourceResult;
 import javax.imageio.ImageIO;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
-import javax.swing.UIManager;
-import javax.swing.plaf.FontUIResource;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.util.ArrayList;
-import java.util.Enumeration;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
@@ -42,6 +39,7 @@ public final class LiveTableCaptureDemo {
 
         String midPath = args.length > 0 ? args[0] : "build/screenshots/live-concurrency-midrun.png";
         String finalPath = args.length > 1 ? args[1] : "build/screenshots/live-concurrency-final.png";
+        String chartPath = args.length > 2 ? args[2] : "build/screenshots/chart.png";
 
         AtomicReference<AnalysisPanel> panelRef = new AtomicReference<>();
         AtomicReference<JFrame> frameRef = new AtomicReference<>();
@@ -56,6 +54,11 @@ public final class LiveTableCaptureDemo {
             frame.setContentPane(panel);
             frame.setVisible(true);
 
+            panel.setHeaderHtml(AnalysisPanel.bannerHtml(
+                    "Part 1 — Distinctive features of crime-reporting papers",
+                    "Find at least 10 distinctive features across the papers and rank them by the "
+                            + "<b>number of systems (papers) having each feature</b>. Results appear as a ranked table, "
+                            + "a presence matrix, and a bar chart."));
             panel.injectDatasetForTesting(syntheticCrimePapers());
             panelRef.set(panel);
             frameRef.set(frame);
@@ -97,6 +100,19 @@ public final class LiveTableCaptureDemo {
                 File out = new File(finalPath);
                 captureFrame(frameRef.get(), out);
                 System.out.println("[capture] FINAL wrote " + out.getAbsolutePath());
+
+                // (3) Chart: switch to the Visualization tab and snapshot it.
+                CountDownLatch tabbed = new CountDownLatch(1);
+                SwingUtilities.invokeLater(() -> {
+                    panelRef.get().selectResultTabForTesting(0); // 0 = Visualization (chart)
+                    tabbed.countDown();
+                });
+                tabbed.await();
+                Thread.sleep(300); // let the chart paint
+                File chartOut = new File(chartPath);
+                captureFrame(frameRef.get(), chartOut);
+                System.out.println("[capture] CHART wrote " + chartOut.getAbsolutePath());
+
                 finalCaptured = true;
             }
         }
@@ -176,18 +192,7 @@ public final class LiveTableCaptureDemo {
     }
 
     private static void installLookAndFeel() {
-        try {
-            UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-        } catch (Exception ignored) {
-            // cosmetic only
-        }
-        FontUIResource f = new FontUIResource(UiTheme.BASE_FONT);
-        Enumeration<Object> keys = UIManager.getDefaults().keys();
-        while (keys.hasMoreElements()) {
-            Object key = keys.nextElement();
-            if (UIManager.get(key) instanceof FontUIResource) {
-                UIManager.put(key, f);
-            }
-        }
+        // Same theme as production, so captured screenshots match the real app.
+        ThemeSetup.install();
     }
 }

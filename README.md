@@ -1,4 +1,4 @@
-# SERP Analyzer — COS 210 Assignment 1
+# SERP Analyzer — COS 202 Assignment 1
 
 A multithreaded Java/Swing program that fetches Search Engine Results Pages
 (SERP) for any query, analyzes them concurrently, and visualizes the results.
@@ -24,7 +24,7 @@ app/src/main/java/serp_project/
 │   └── PaperFetcherTask.java         PDFBox — extracts full text from an open-access PDF
 ├── search/                           SearchProvider implementations
 │   ├── SearchProvider.java           Interface: query -> List<SourceResult>
-│   ├── SerpApiClient.java            HTTP client for SerpApi (needs SERP_API_KEY)
+│   ├── SerperClient.java             HTTP client for Serper.dev (needs SERPER_API_KEY)
 │   ├── SemanticScholarClient.java    HTTP client for Semantic Scholar (free, no key)
 │   ├── OpenAlexClient.java           HTTP client for OpenAlex (free, no key)
 │   ├── WebSearchProvider.java        Web Pages source (Serper.dev + Jsoup)
@@ -149,22 +149,81 @@ The spec extractors are the recommended choices for the two assignment requireme
 ## Data sources
 
 - **Research Papers** uses the free [OpenAlex](https://openalex.org/) API for search (no key needed), then `PDFBox` for full-text extraction when open-access PDFs are available. Falls back to title + abstract when no PDF is reachable.
-- **Web Pages** uses [SerpApi](https://serpapi.com/) (requires `SERP_API_KEY` environment variable).
+- **Web Pages** uses [Serper.dev](https://serper.dev/) (requires `SERPER_API_KEY` environment variable).
 - The "Sources" spinner defaults to 10 (the assignment's minimum) and goes up to 30.
 
 ## Configuration
 
-### SerpApi key (needed for the "Web Pages" source only)
+### Serper API key (needed for the "Web Pages" source only)
+
+The application reads the Serper API key from environment variables or a project-root `.env` file.
+
+- To use an environment variable, set `SERPER_API_KEY` (or `SERP_API_KEY` for legacy compatibility):
 
 ```bash
-export SERP_API_KEY="your-key-here"     # macOS/Linux
-$env:SERP_API_KEY = "your-key-here"     # Windows PowerShell
-set SERP_API_KEY=your-key-here          # Windows cmd
+# macOS / Linux
+export SERPER_API_KEY="your-key-here"
+
+# Windows PowerShell
+$env:SERPER_API_KEY = "your-key-here"
+
+# Windows cmd
+set SERPER_API_KEY=your-key-here
 ```
+
+- Or create a `.env` file at the project root (you can copy `.env.sample`):
+
+```
+SERPER_API_KEY=your-serper-api-key-here
+```
+
+Do NOT commit your real API key into the repository. The included `.env.sample` shows the expected variable name.
 
 Research Papers works without any API key.
 
 ## Running
+
+### Recommended: the Windows installer (no Java required)
+
+The easiest way to run the app is the native Windows installer. It bundles its
+own Java runtime, so **you do not need Java installed** to use it.
+
+1. **Download** `SERP Analyzer-1.0.0.exe` from the [Google Drive folder](https://drive.google.com/drive/folders/1AFxlSraJ8zJNc9PN1yD1zaadNgjMvR_b).
+2. **Double-click** it and follow the installer (you can choose the install folder).
+3. **Launch** from the Start Menu → **SERP Analyzer** (a desktop shortcut is also created).
+
+That's it — the GUI opens with both assignment tabs ready. Research Papers works
+with no API key; for the Web Pages source, set `SERPER_API_KEY` (see
+[Configuration](#configuration)) before launching.
+
+#### Building the installer yourself
+
+```bash
+./gradlew jpackage
+```
+
+This produces `app/build/installer/SERP Analyzer-1.0.0.exe`. Requirements:
+
+- **Windows** (the task is skipped on other platforms).
+- **[WiX Toolset v3](https://wixtoolset.org/)** on `PATH` — jpackage's `--type exe`
+  uses it to assemble the installer. Install via `winget install WiXToolset.WiX`
+  or from the WiX site.
+- The JDK 21 toolchain (jpackage ships inside the JDK; Gradle locates it automatically).
+
+### Fallback: run the fat JAR (needs Java 21)
+
+If you already have Java 21 and prefer not to install anything, build and run the
+self-contained JAR that bundles all dependencies:
+
+```bash
+./gradlew shadowJar
+java -jar app/build/libs/serp-analyzer.jar
+```
+
+To use the Web Pages source, set `SERPER_API_KEY` in your environment (or a `.env`
+file) before running — see [Configuration](#configuration).
+
+### Fallback: run from source with Gradle
 
 ```bash
 ./gradlew run          # Launch the GUI
@@ -186,5 +245,5 @@ Gradle 9.4.0 + Java 21 (toolchain declared in `app/build.gradle` — Gradle hand
 - `KeywordFeatureExtractor` uses frequency-driven n-gram mining, not real NLP (no POS tagging / noun-phrase chunking). Defensible for a course assignment; a production system would use OpenNLP or spaCy.
 - `HeadingFeatureExtractor` relies on line breaks surviving into the extracted text, which is true for PDFBox output but not for Jsoup's `.body().text()` on a web page. Sub-heading detection is far more reliable on Research Papers than Web Pages — the GUI's empty-result message warns about this.
 - `CrimePaperFeatureExtractor` regex heuristics are deliberately simple (e.g. "methodology" substring matching). They work well on full-text papers but may produce false positives on very short abstracts.
-- SerpApi's free tier has a monthly search quota; OpenAlex has a shared rate limit if searched very rapidly.
+- Serper.dev's free tier has a monthly search quota; OpenAlex has a shared rate limit if searched very rapidly.
 - `runSequential()` runs on every `analyze()` call for the timing comparison. In a production GUI this should be gated behind a flag; for the course demo it provides the "visible concurrency" evidence.

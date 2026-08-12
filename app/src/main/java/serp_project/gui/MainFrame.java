@@ -17,16 +17,20 @@ import java.awt.BorderLayout;
 public class MainFrame extends JFrame {
 
     public MainFrame() {
-        setTitle("SERP Feature Analysis — Concurrent Extraction (COS 202 Assignment 1)");
-        setSize(1180, 780);
+        setTitle("SERP Feature Analysis — Concurrent Extraction");
+        setSize(1200, 820);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
 
         JTabbedPane tabs = new JTabbedPane();
-        tabs.addTab("Part 1 · Crime-paper features", AnalysisPanel.forPart1());
-        tabs.addTab("Part 2 · Deep-learning sub-headings", AnalysisPanel.forPart2());
-        tabs.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        tabs.setBackground(UiTheme.CANVAS);
+        tabs.addTab("Part 1 · Distinctive features of crime-reporting papers",
+                AnalysisPanel.forPart1());
+        tabs.addTab("Part 2 · Sub-headings of deep-learning journal papers",
+                AnalysisPanel.forPart2());
+        tabs.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
 
+        getContentPane().setBackground(UiTheme.CANVAS);
         setLayout(new BorderLayout());
         add(tabs, BorderLayout.CENTER);
     }
